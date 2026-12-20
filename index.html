@@ -87,6 +87,43 @@ h2{font-size:1.15rem;margin:0 0 8px;color:var(--navy)}
 .chips button[aria-pressed="true"]{background:var(--navy);color:var(--bg)}
 .lead{margin:0 0 12px;font-weight:700}
 .search{margin-bottom:12px}
+#print{display:none}
+@media print{
+  @page{size:A4 portrait;margin:11mm}
+  html,body{background:#fff!important;color:#000!important}
+  body::before{display:none}
+  .wrap{display:none!important}
+  #print{display:block;font-family:-apple-system,"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:10.5pt;line-height:1.3;color:#000}
+  .pday{break-after:page}
+  .pday:last-child{break-after:auto}
+  .phead{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #000;padding-bottom:3mm;margin-bottom:4mm}
+  .phead h1{margin:0;font-size:22pt;line-height:1;color:#000;font-family:inherit;font-weight:800}
+  .phead .pinfo{text-align:right;font-size:10pt}
+  .phead small{color:#555}
+  .pgrid{font-size:0}
+  .pord{display:inline-block;vertical-align:top;width:calc(50% - 2.5mm);margin:0 0 4mm;font-size:10.5pt;border:1.3px solid #000;border-radius:2mm;padding:2.5mm 3mm;break-inside:avoid;page-break-inside:avoid}
+  .pord:nth-child(odd){margin-right:5mm}
+  .pord.pdone{border-style:dashed;color:#444}
+  .ptop{display:flex;align-items:flex-start;gap:2.5mm;border-bottom:1px solid #999;padding-bottom:1.5mm;margin-bottom:1.5mm}
+  .pnr{flex:0 0 auto;min-width:8mm;height:8mm;border-radius:50%;background:#000;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pwho{flex:1;min-width:0}
+  .pwho b{display:block;font-size:12.5pt}
+  .pwho span{font-size:10pt}
+  .pbet{font-weight:800;font-size:12pt;white-space:nowrap}
+  .pord table{width:100%;border-collapse:collapse}
+  .pord td{padding:.6mm 0;border:0;vertical-align:top}
+  .pord td.pq{width:9mm;font-weight:800}
+  .pord td.pp{text-align:right;white-space:nowrap;padding-left:2mm}
+  .pnote{margin:1.5mm 0 0;font-size:9.5pt;font-style:italic}
+  .pchk{display:flex;gap:6mm;margin-top:2mm;padding-top:1.5mm;border-top:1px dotted #999;font-size:10pt}
+  .psum{break-inside:avoid;page-break-inside:avoid;display:flex;gap:6mm;margin-top:2mm;border-top:2.5px solid #000;padding-top:3mm}
+  .psum>div{flex:1}
+  .psum h2{font-size:11.5pt;margin:0 0 1.5mm;color:#000}
+  .psum table{width:100%;border-collapse:collapse}
+  .psum td{padding:.6mm 0;border-bottom:1px solid #ccc}
+  .psum td.n{text-align:right;font-weight:800}
+  .psum tr.ptot td{border-top:1.5px solid #000;border-bottom:0;font-weight:800}
+}
 </style>
 </head>
 <body>
@@ -129,6 +166,10 @@ h2{font-size:1.15rem;margin:0 0 8px;color:var(--navy)}
     <div class="chips" id="chipsS"></div>
     <div class="card"><h2>Bestellt gesamt</h2><table id="tot"></table></div>
     <div class="card"><h2>Brötchen für die Kartons</h2><table id="bro"></table></div>
+    <div class="card"><h2>Ausdruck für die Abholung</h2>
+      <button class="btn" id="printBtn">Bestellungen drucken</button>
+      <p class="note">Druckt den oben gewählten Tag. Bei „Alle“ kommt jeder Liefertag auf eine eigene Seite.</p>
+    </div>
     <div class="card"><h2>Sichern &amp; zusammenführen</h2>
       <button class="btn" id="csv">Liste als CSV exportieren</button>
       <button class="btn sec" id="imp">CSV importieren</button>
@@ -137,6 +178,7 @@ h2{font-size:1.15rem;margin:0 0 8px;color:var(--navy)}
     </div>
   </section>
 </div>
+<div id="print"></div>
 
 <script>
 const PRODUCTS=[
@@ -335,6 +377,36 @@ $("#impFile").onchange=async e=>{
     a.push(o);have.add(id);added++;});
   persist(a);emit();alert(added+" Bestellung(en) importiert.");
 };
+
+// Druckansicht
+function buildPrint(){
+  const all=orders.map((o,i)=>({o,nr:i+1}));
+  const keys=[...DATES.map(x=>x.d),""].filter(k=>filterS==="alle"||k===filterS);
+  const groups=keys.map(k=>[k,all.filter(({o})=>(o.liefer||"")===k)]).filter(([,g])=>g.length);
+  if(!groups.length){alert("Für diese Auswahl gibt es keine Bestellungen.");return false;}
+  const now=new Date().toLocaleString("de-AT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  $("#print").innerHTML=groups.map(([k,g])=>{
+    const t={};PRODUCTS.forEach(p=>t[p.k]=g.reduce((a,{o})=>a+(+o[p.k]||0),0));
+    const sum=g.reduce((a,{o})=>a+betragOf(o),0);
+    const x=DATES.find(z=>z.d===k);
+    const title=x?x.w+", "+x.t:"Ohne Lieferdatum";
+    return `<section class="pday">
+     <header class="phead"><h1>${title}</h1><div class="pinfo"><b>${g.length} Bestellung${g.length===1?"":"en"}</b>${x&&x.h?"<br>"+x.h:""}<br><small>Stand ${now}</small></div></header>
+     <div class="pgrid">${g.map(({o,nr})=>`
+      <article class="pord${o.erledigt?" pdone":""}">
+       <div class="ptop"><span class="pnr">${nr}</span><div class="pwho"><b>${esc(o.name)}</b>${o.tel?`<span>${esc(o.tel)}</span>`:""}</div><span class="pbet">${eur(betragOf(o))}</span></div>
+       <table>${PRODUCTS.filter(p=>o[p.k]>0).map(p=>`<tr><td class="pq">${o[p.k]}×</td><td>${p.name}</td><td class="pp">${p.price?eur(o[p.k]*p.price):"a. A."}</td></tr>`).join("")}</table>
+       ${o.notiz?`<p class="pnote">Notiz: ${esc(o.notiz)}</p>`:""}
+       <div class="pchk"><span>${o.erledigt?"☑":"☐"} abgeholt</span><span>☐ bezahlt</span></div>
+      </article>`).join("")}</div>
+     <div class="psum">
+      <div><h2>Summe ${x?x.t:""}</h2><table>${PRODUCTS.filter(p=>t[p.k]>0).map(p=>`<tr><td>${p.name}</td><td class="n">${t[p.k]}</td></tr>`).join("")}<tr class="ptot"><td>Betrag gesamt${t.gebaeck?" (ohne Jour-Gebäck)":""}</td><td class="n">${eur(sum)}</td></tr></table></div>
+      ${t.karton?`<div><h2>Brötchen für ${t.karton} Karton${t.karton===1?"":"s"}</h2><table>${KARTON.map(([n,q])=>`<tr><td>${n}</td><td class="n">${q*t.karton}</td></tr>`).join("")}<tr class="ptot"><td>Brötchen gesamt</td><td class="n">${20*t.karton}</td></tr></table></div>`:""}
+     </div>
+    </section>`;}).join("");
+  return true;
+}
+$("#printBtn").onclick=()=>{if(buildPrint())setTimeout(()=>window.print(),50);};
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 renderAll();
